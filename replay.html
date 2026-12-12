@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Llama-3 MXFP4 Side-by-Side Speedup Replay — AMD Instinct MI355X</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1f2630;
+    --border: #2d3642;
+    --fg: #e6edf3;
+    --muted: #8b949e;
+    --amber: #f59e0b;
+    --amber-dim: rgba(245, 158, 11, 0.14);
+    --green: #10b981;
+    --green-dim: rgba(16, 185, 129, 0.14);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .title-block h1 {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .title-block h1 .chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--green-dim);
+    color: var(--green);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .title-block p { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  select, button {
+    font-family: var(--sans);
+    font-size: 13px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--fg);
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+  select:hover, button:hover { border-color: #4b5563; }
+  button.primary {
+    background: var(--green);
+    color: #052e1e;
+    border-color: var(--green);
+    font-weight: 700;
+    padding: 8px 18px;
+  }
+  button.primary:hover { background: #34d399; }
+
+  .race-strip {
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    background: #11161d;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 20px;
+  }
+  .track { display: flex; flex-direction: column; gap: 5px; }
+  .track-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-family: var(--mono);
+    color: var(--muted);
+  }
+  .track-top strong.before { color: var(--amber); }
+  .track-top strong.after { color: var(--green); }
+  .bar-bg { height: 8px; border-radius: 999px; background: #212832; overflow: hidden; }
+  .bar-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.03s linear; }
+  .bar-fill.before { background: linear-gradient(90deg, #d97706, #fbbf24); }
+  .bar-fill.after { background: linear-gradient(90deg, #059669, #34d399); }
+
+  .center-badge {
+    text-align: center;
+    padding: 6px 14px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    min-width: 195px;
+  }
+  .center-badge .big { font-size: 18px; font-weight: 800; font-family: var(--mono); color: var(--green); }
+  .center-badge .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .race-strip { grid-template-columns: 1fr; }
+  }
+  .pane { background: var(--bg); display: flex; flex-direction: column; min-height: 500px; }
+  .pane-header {
+    padding: 14px 20px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .pane-title { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot.before { background: var(--amber); box-shadow: 0 0 8px rgba(245, 158, 11, 0.6); }
+  .dot.after { background: var(--green); box-shadow: 0 0 8px rgba(16, 185, 129, 0.7); }
+  .pane-title h2 { font-size: 14.5px; font-weight: 700; }
+  .pane-title span { font-size: 11.5px; font-family: var(--mono); color: var(--muted); }
+  .spill-tag {
+    font-size: 11.5px;
+    font-family: var(--mono);
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 6px;
+  }
+  .spill-tag.bad { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+  .spill-tag.good { background: var(--green-dim); color: var(--green); border: 1px solid rgba(16,185,129,0.3); }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 10px 20px;
+    background: #12171e;
+    border-bottom: 1px solid var(--border);
+  }
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+  .metric .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .metric .v { font-size: 14px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+  .metric .v.before { color: var(--amber); }
+  .metric .v.after { color: var(--green); }
+
+  .chat-body {
+    flex: 1;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+  }
+  .msg { display: flex; gap: 12px; align-items: flex-start; max-width: 100%; }
+  .msg.user { flex-direction: row-reverse; }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: grid; place-items: center;
+    font-size: 12px; font-weight: 800; flex-shrink: 0;
+  }
+  .avatar.user { background: #263348; color: #93c5fd; border: 1px solid #384c6b; }
+  .avatar.bot-before { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); }
+  .avatar.bot-after { background: var(--green-dim); color: var(--green); border: 1px solid rgba(16,185,129,0.35); }
+
+  .bubble { padding: 12px 15px; border-radius: 12px; font-size: 14px; line-height: 1.55; max-width: 88%; }
+  .bubble.user { background: #1e293b; border: 1px solid #334155; color: #f1f5f9; }
+  .bubble.user .doc-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11.5px; font-family: var(--mono);
+    background: rgba(59, 130, 246, 0.16); color: #93c5fd;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    padding: 3px 8px; border-radius: 6px; margin-bottom: 8px;
+  }
+  .bubble.assistant {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    min-height: 130px;
+    width: 100%;
+    white-space: pre-wrap;
+  }
+  .bubble.assistant.done-after {
+    border-color: rgba(16, 185, 129, 0.55);
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.18);
+  }
+  .status-line {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12.5px; font-family: var(--mono); color: var(--muted); margin-bottom: 8px;
+  }
+  .spinner {
+    width: 12px; height: 12px; border-radius: 50%;
+    border: 2px solid var(--border); border-top-color: var(--amber);
+    animation: spin 0.7s linear infinite;
+  }
+  .spinner.after { border-top-color: var(--green); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .cursor {
+    display: inline-block; width: 8px; height: 15px; background: currentColor;
+    vertical-align: -2px; margin-left: 2px; animation: blink 0.8s steps(2, start) infinite;
+  }
+  @keyframes blink { to { opacity: 0; } }
+
+  .pacing-note {
+    margin-top: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    font-style: italic;
+  }
+  .finish-banner {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-family: var(--mono);
+    font-weight: 600;
+    display: none;
+  }
+  .finish-banner.show { display: block; }
+  .finish-banner.after { background: var(--green-dim); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.35); }
+  .finish-banner.before { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.35); }
+
+  footer {
+    padding: 12px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  footer strong { color: var(--fg); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>
+      Llama-3 MXFP4 Side-by-Side Replay
+      <span class="chip">MI355X · Zero Kernel Code Changes</span>
+    </h1>
+    <p id="subtitle"></p>
+  </div>
+  <div class="controls">
+    <select id="scenarioSelect" title="Measured Workload">
+      <option value="decode_vllm_70b">Decode-Only (B=192) · Llama-3.3-70B · vLLM (2.18× faster)</option>
+      <option value="prefill_vllm_70b">Prefill / TTFT-Only (M=4096) · Llama-3.3-70B · vLLM (2.36× faster)</option>
+      <option value="prefill_sglang_70b">Prefill / TTFT-Only (M=4096) · Llama-3.3-70B · SGLang (2.78× faster)</option>
+      <option value="decode_sglang_70b">Decode-Only (B=192) · Llama-3.3-70B · SGLang (1.23× faster)</option>
+      <option value="decode_vllm_8b">Decode-Only (B=192) · Llama-3.1-8B · vLLM (1.53× faster)</option>
+      <option value="prefill_vllm_8b">Prefill / TTFT-Only (M=4096) · Llama-3.1-8B · vLLM (1.80× faster)</option>
+    </select>
+    <select id="speedSelect" title="Playback Speed">
+      <option value="1">1× Real Time</option>
+      <option value="0.5">0.5× Slow-Mo (for talks)</option>
+      <option value="0.25">0.25× Ultra Slow-Mo</option>
+    </select>
+    <button class="primary" id="runBtn">▶ Run Race</button>
+    <button id="resetBtn">↺ Reset</button>
+  </div>
+</header>
+
+<section class="race-strip">
+  <div class="track">
+    <div class="track-top">
+      <span><strong class="before">BEFORE</strong> Stock AITER (<code>origin/main</code>)</span>
+      <span id="beforeTrackTxt">0.00s</span>
+    </div>
+    <div class="bar-bg"><div class="bar-fill before" id="beforeBar"></div></div>
+  </div>
+
+  <div class="center-badge">
+    <div class="big" id="headlineSpeedup">—</div>
+    <div class="sub" id="headlineSub">Exact Match · 0.000 Δlogprob</div>
+  </div>
+
+  <div class="track">
+    <div class="track-top">
+      <span><strong class="after">AFTER</strong> Spill-Free Configs (Batch 2)</span>
+      <span id="afterTrackTxt">0.00s</span>
+    </div>
+    <div class="bar-bg"><div class="bar-fill after" id="afterBar"></div></div>
+  </div>
+</section>
+
+<main>
+  <section class="pane">
+    <div class="pane-header">
+      <div class="pane-title">
+        <div class="dot before"></div>
+        <div>
+          <h2>Before — Stock AITER</h2>
+          <span id="beforeMeta"></span>
+        </div>
+      </div>
+      <div class="spill-tag bad" id="beforeSpills"></div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="k" id="k1Before">Metric</div><div class="v before" id="m1Before">—</div></div>
+      <div class="metric"><div class="k" id="k2Before">Throughput</div><div class="v before" id="m2Before">—</div></div>
+      <div class="metric"><div class="k">Elapsed</div><div class="v" id="m3Before">0.00s</div></div>
+    </div>
+
+    <div class="chat-body">
+      <div class="msg user">
+        <div class="avatar user">YOU</div>
+        <div class="bubble user" id="beforePrompt"></div>
+      </div>
+      <div class="msg">
+        <div class="avatar bot-before">A</div>
+        <div class="bubble assistant" id="beforeOut">
+          <div class="status-line" id="beforeStatus"></div>
+          <div id="beforeText"></div>
+          <div class="pacing-note" id="beforeNote"></div>
+          <div class="finish-banner before" id="beforeDone"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane">
+    <div class="pane-header">
+      <div class="pane-title">
+        <div class="dot after"></div>
+        <div>
+          <h2>After — Spill-Free Configs</h2>
+          <span id="afterMeta"></span>
+        </div>
+      </div>
+      <div class="spill-tag good">0 VGPR spills · 0 B scratch</div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="k" id="k1After">Metric</div><div class="v after" id="m1After">—</div></div>
+      <div class="metric"><div class="k" id="k2After">Throughput</div><div class="v after" id="m2After">—</div></div>
+      <div class="metric"><div class="k">Elapsed</div><div class="v" id="m3After">0.00s</div></div>
+    </div>
+
+    <div class="chat-body">
+      <div class="msg user">
+        <div class="avatar user">YOU</div>
+        <div class="bubble user" id="afterPrompt"></div>
+      </div>
+      <div class="msg">
+        <div class="avatar bot-after">B</div>
+        <div class="bubble assistant" id="afterOut">
+          <div class="status-line" id="afterStatus"></div>
+          <div id="afterText"></div>
+          <div class="pacing-note" id="afterNote"></div>
+          <div class="finish-banner after" id="afterDone"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div>
+    <strong>Hardware:</strong> 1× AMD Instinct MI355X (gfx950, 256 CUs) · <strong>Checkpoints:</strong> unmodified AMD Quark MXFP4 Hugging Face snapshots (FP8 KV cache).
+  </div>
+  <div>
+    <strong>Honesty note:</strong> Prefill (M=4096) and Batched Decode (B=192) are shown as separate measured workloads, never combined into one request.
+  </div>
+</footer>
+
+<script>
+const SCENARIOS = {
+  decode_vllm_70b: {
+    kind: "decode",
+    metaBefore: "Llama-3.3-70B · vLLM 0.29 (Triton 3.8) · origin/main · FP8 KV",
+    metaAfter:  "Llama-3.3-70B · vLLM 0.29 (Triton 3.8) · Batch 2 JSONs · FP8 KV",
+    spillsBefore: "86 VGPR spills (M_LEQ_256)",
+    docBadge: "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)",
+    promptText: "Explain in three sentences why the sky is blue.",
+    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, in which shorter wavelengths of light, such as blue and violet, are scattered more than longer wavelengths, like red and orange, by the tiny molecules of gases in the atmosphere. This scattering effect gives the sky its blue color, as the scattered blue light is distributed throughout the atmosphere, reaching our eyes from all directions. During the daytime, the sun's light is scattered by the atmosphere, resulting in the blue color we see when we look up at the sky, although the exact shade of blue can vary depending on atmospheric conditions and the time of day.",
+    tokenCount: 124,
+    batchSize: 192,
+    beforeMs: 50.90,
+    afterMs:  23.39,
+    subtitle: "Measured B=192 decode step latency on MI355X: 50.90 → 23.39 ms/step (2.18× faster). Exemplar greedy text from the same checkpoint's correctness suite, evenly paced per token.",
+    pacingNote: "Decode-only timing at measured B=192 step cadence; exemplar greedy reply evenly paced per token (192/192 batch outputs verified 100% identical)."
+  },
+  prefill_vllm_70b: {
+    kind: "prefill",
+    metaBefore: "Llama-3.3-70B · vLLM 0.29 (Triton 3.8) · origin/main · FP8 KV",
+    metaAfter:  "Llama-3.3-70B · vLLM 0.29 (Triton 3.8) · Batch 2 JSONs · FP8 KV",
+    spillsBefore: "81–83 VGPR spills (any)",
+    docBadge: "📄 Measured Workload: Single-Request Prefill / TTFT ONLY (M=4,096 tokens)",
+    promptText: "Summarize the attached 4,096-token Pride & Prejudice passage in three sentences.",
+    outputText: "Here is a three-sentence summary of the passage:\n\nThe novel continues with a conversation between Elizabeth and Charlotte about Jane's chances with Mr. Bingley, with Charlotte advising Jane to make the most of every opportunity to be with him. Meanwhile, Mr. Darcy is becoming increasingly interested in Elizabeth, despite his initial",
+    promptTokens: 4096,
+    beforeMs: 683.7,
+    afterMs:  289.5,
+    subtitle: "Measured M=4,096 single-request prefill/TTFT on MI355X: 683.7 → 289.5 ms (2.36× faster, -57.7%).",
+    pacingNote: "Measured single-request prefill/TTFT timing only; verbatim recorded 64-token greedy summary shown upon first-token arrival (0.000 max Δlogprob)."
+  },
+  prefill_sglang_70b: {
+    kind: "prefill",
+    metaBefore: "Llama-3.3-70B · SGLang 1.0 (Triton 3.9) · origin/main · FP8 KV",
+    metaAfter:  "Llama-3.3-70B · SGLang 1.0 (Triton 3.9) · Batch 2 JSONs · FP8 KV",
+    spillsBefore: "81–130 VGPR spills (any)",
+    docBadge: "📄 Measured Workload: Single-Request Prefill / TTFT ONLY (M=4,096 tokens)",
+    promptText: "Summarize the attached 4,096-token Pride & Prejudice passage in three sentences.",
+    outputText: "Here is a three-sentence summary of the passage:\n\nThe novel continues with a conversation between Elizabeth and Charlotte about Jane's chances with Mr. Bingley, with Charlotte advising Jane to make the most of every opportunity to be with him. Meanwhile, Mr. Darcy is becoming increasingly interested in Elizabeth, despite his initial",
+    promptTokens: 4096,
+    beforeMs: 619.8,
+    afterMs:  223.2,
+    subtitle: "Measured M=4,096 single-request prefill/TTFT on MI355X: 619.8 → 223.2 ms (2.78× faster, -64.0%).",
+    pacingNote: "Measured single-request prefill/TTFT timing only; verbatim recorded greedy summary shown upon first-token arrival (0.000 max Δlogprob)."
+  },
+  decode_sglang_70b: {
+    kind: "decode",
+    metaBefore: "Llama-3.3-70B · SGLang 1.0 (Triton 3.9) · origin/main · FP8 KV",
+    metaAfter:  "Llama-3.3-70B · SGLang 1.0 (Triton 3.9) · Batch 2 JSONs · FP8 KV",
+    spillsBefore: "23 VGPR spills (M_LEQ_256)",
+    docBadge: "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)",
+    promptText: "Explain in three sentences why the sky is blue.",
+    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, in which shorter wavelengths of light, such as blue and violet, are scattered more than longer wavelengths, like red and orange, by the tiny molecules of gases in the atmosphere. This scattering effect gives the sky its blue color, as the scattered blue light is distributed throughout the atmosphere, reaching our eyes from all directions. During the daytime, the sun's light is scattered by the atmosphere, resulting in the blue color we see when we look up at the sky, although the exact shade of blue can vary depending on atmospheric conditions and the time of day.",
+    tokenCount: 124,
+    batchSize: 192,
+    beforeMs: 29.13,
+    afterMs:  23.76,
+    subtitle: "Measured B=192 decode step latency on MI355X: 29.13 → 23.76 ms/step (1.23× faster). Exemplar greedy text evenly paced per token.",
+    pacingNote: "Decode-only timing at measured B=192 step cadence; exemplar greedy reply evenly paced per token (192/192 batch outputs verified 100% identical)."
+  },
+  decode_vllm_8b: {
+    kind: "decode",
+    metaBefore: "Llama-3.1-8B · vLLM 0.29 (Triton 3.8) · origin/main · FP8 KV",
+    metaAfter:  "Llama-3.1-8B · vLLM 0.29 (Triton 3.8) · Batch 2 JSONs · FP8 KV",
+    spillsBefore: "86 VGPR spills (M_LEQ_256)",
+    docBadge: "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)",
+    promptText: "Explain in three sentences why the sky is blue.",
+    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, in which shorter wavelengths of light, such as blue and violet, are scattered more than longer wavelengths, like red and orange, by the tiny molecules of gases in the atmosphere. This scattering effect gives the sky its blue color, as the scattered blue light is distributed throughout the atmosphere, reaching our eyes from all directions. During the daytime, the sun's light is scattered by the atmosphere, resulting in the blue color we see when we look up at the sky, although the exact shade of blue can vary depending on atmospheric conditions and the time of day.",
+    tokenCount: 124,
+    batchSize: 192,
+    beforeMs: 8.15,
+    afterMs:  5.31,
+    subtitle: "Measured B=192 decode step latency on MI355X: 8.15 → 5.31 ms/step (1.53× faster). Exemplar text evenly paced per token.",
+    pacingNote: "Decode-only timing at measured B=192 step cadence; exemplar text evenly paced per token (192/192 batch outputs verified 100% identical)."
+  },
+  prefill_vllm_8b: {
+    kind: "prefill",
+    metaBefore: "Llama-3.1-8B · vLLM 0.29 (Triton 3.8) · origin/main · FP8 KV",
+    metaAfter:  "Llama-3.1-8B · vLLM 0.29 (Triton 3.8) · Batch 2 JSONs · FP8 KV",
+    spillsBefore: "81–83 VGPR spills (any)",
+    docBadge: "📄 Measured Workload: Single-Request Prefill / TTFT ONLY (M=4,096 tokens)",
+    promptText: "Summarize the attached 4,096-token Pride & Prejudice passage in three sentences.",
+    outputText: "Here is a three-sentence summary of the passage:\n\nThe passage describes Elizabeth's conversation with her sister Charlotte about Jane's feelings for Mr. Bingley, and how Jane should make the most of every opportunity to spend time with him. Charlotte advises Jane to be aware of her own feelings and not to act by design",
+    promptTokens: 4096,
+    beforeMs: 83.2,
+    afterMs:  46.2,
+    subtitle: "Measured M=4,096 single-request prefill/TTFT on MI355X: 83.2 → 46.2 ms (1.80× faster, -44.5%).",
+    pacingNote: "Measured single-request prefill/TTFT timing only; verbatim recorded 64-token greedy summary shown upon first-token arrival (0.000 max Δlogprob)."
+  }
+};
+
+function chunkToTokens(text, count) {
+  const chunks = [];
+  const n = text.length;
+  for (let i = 0; i < count; i++) {
+    chunks.push(text.slice(Math.floor((i * n) / count), Math.floor(((i + 1) * n) / count)));
+  }
+  return chunks;
+}
+
+const el = id => document.getElementById(id);
+let rafId = null;
+let startTs = null;
+let running = false;
+
+function currentScenario() { return SCENARIOS[el("scenarioSelect").value]; }
+
+function renderStatic() {
+  stopAnim();
+  const sc = currentScenario();
+  const ratio = sc.beforeMs / sc.afterMs;
+  const drop = (1 - sc.afterMs / sc.beforeMs) * 100;
+
+  el("subtitle").textContent = sc.subtitle;
+  el("beforeMeta").textContent = sc.metaBefore;
+  el("afterMeta").textContent = sc.metaAfter;
+  el("beforeSpills").textContent = sc.spillsBefore;
+
+  const promptHtml = `<div class="doc-pill">${sc.docBadge}</div><div>${sc.promptText}</div>`;
+  el("beforePrompt").innerHTML = promptHtml;
+  el("afterPrompt").innerHTML = promptHtml;
+
+  if (sc.kind === "prefill") {
+    el("k1Before").textContent = el("k1After").textContent = "Measured TTFT";
+    el("k2Before").textContent = el("k2After").textContent = "Prefill Tok/s";
+    el("m1Before").textContent = `${sc.beforeMs.toFixed(1)} ms`;
+    el("m1After").textContent  = `${sc.afterMs.toFixed(1)} ms`;
+    el("m2Before").textContent = `${Math.round(sc.promptTokens / (sc.beforeMs / 1000)).toLocaleString()}/s`;
+    el("m2After").textContent  = `${Math.round(sc.promptTokens / (sc.afterMs / 1000)).toLocaleString()}/s`;
+    el("headlineSub").textContent = `Prefill -${drop.toFixed(1)}% · Exact Match`;
+    el("beforeTrackTxt").textContent = `0 ms / ${sc.beforeMs.toFixed(0)} ms`;
+    el("afterTrackTxt").textContent  = `0 ms / ${sc.afterMs.toFixed(0)} ms`;
+  } else {
+    el("k1Before").textContent = el("k1After").textContent = "Measured Step";
+    el("k2Before").textContent = el("k2After").textContent = `B=${sc.batchSize} Tok/s`;
+    el("m1Before").textContent = `${sc.beforeMs.toFixed(2)} ms`;
+    el("m1After").textContent  = `${sc.afterMs.toFixed(2)} ms`;
+    el("m2Before").textContent = `${Math.round(sc.batchSize / (sc.beforeMs / 1000)).toLocaleString()}/s`;
+    el("m2After").textContent  = `${Math.round(sc.batchSize / (sc.afterMs / 1000)).toLocaleString()}/s`;
+    el("headlineSub").textContent = `Decode -${drop.toFixed(1)}% · Exact Match`;
+    el("beforeTrackTxt").textContent = `0.00s · 0 / ${sc.tokenCount} tok`;
+    el("afterTrackTxt").textContent  = `0.00s · 0 / ${sc.tokenCount} tok`;
+  }
+  el("m3Before").textContent = "0.00s";
+  el("m3After").textContent  = "0.00s";
+  el("headlineSpeedup").textContent = `${ratio.toFixed(2)}× faster`;
+
+  el("beforeBar").style.width = "0%";
+  el("afterBar").style.width = "0%";
+  el("beforeStatus").innerHTML = "Ready — click <strong>▶ Run Race</strong> to start replay.";
+  el("afterStatus").innerHTML  = "Ready — click <strong>▶ Run Race</strong> to start replay.";
+  el("beforeText").innerHTML = "";
+  el("afterText").innerHTML = "";
+  el("beforeNote").textContent = sc.pacingNote;
+  el("afterNote").textContent  = sc.pacingNote;
+  el("beforeDone").className = "finish-banner before";
+  el("afterDone").className  = "finish-banner after";
+  el("afterOut").classList.remove("done-after");
+}
+
+function stopAnim() {
+  if (rafId !== null) cancelAnimationFrame(rafId);
+  rafId = null;
+  running = false;
+  el("runBtn").textContent = "▶ Run Race";
+}
+
+function updatePrefill(isAfter, sc, elapsedMs) {
+  const target = isAfter ? sc.afterMs : sc.beforeMs;
+  const other  = isAfter ? sc.beforeMs : sc.afterMs;
+  const clamped = Math.min(elapsedMs, target);
+  const pct = Math.min(100, (clamped / target) * 100);
+  el(isAfter ? "m3After" : "m3Before").textContent = `${(clamped / 1000).toFixed(2)}s`;
+  el(isAfter ? "afterBar" : "beforeBar").style.width = `${pct.toFixed(1)}%`;
+  el(isAfter ? "afterTrackTxt" : "beforeTrackTxt").textContent = `${clamped.toFixed(0)} ms / ${target.toFixed(0)} ms`;
+
+  const statusEl = el(isAfter ? "afterStatus" : "beforeStatus");
+  const textEl   = el(isAfter ? "afterText" : "beforeText");
+  const doneEl   = el(isAfter ? "afterDone" : "beforeDone");
+
+  if (elapsedMs < target) {
+    statusEl.innerHTML = `<span class="spinner ${isAfter ? "after" : ""}"></span> Prefilling ${sc.promptTokens.toLocaleString()} tokens… (${clamped.toFixed(0)} ms)`;
+    textEl.textContent = "";
+    return false;
+  }
+  statusEl.innerHTML = `✓ First token arrived at ${target.toFixed(1)} ms`;
+  textEl.textContent = sc.outputText;
+  if (isAfter) {
+    doneEl.textContent = `✓ FIRST TOKEN ${(other / target).toFixed(2)}× SOONER — ${target.toFixed(1)} ms vs ${other.toFixed(1)} ms (saved ${(other - target).toFixed(1)} ms)`;
+    doneEl.classList.add("show");
+    el("afterOut").classList.add("done-after");
+  } else {
+    doneEl.textContent = `First token arrived at ${target.toFixed(1)} ms · Output 100% identical`;
+    doneEl.classList.add("show");
+  }
+  return true;
+}
+
+function updateDecode(isAfter, sc, chunks, elapsedMs) {
+  const stepMs = isAfter ? sc.afterMs : sc.beforeMs;
+  const otherStep = isAfter ? sc.beforeMs : sc.afterMs;
+  const n = chunks.length;
+  const totalMs = n * stepMs;
+  const otherTotal = n * otherStep;
+  const clamped = Math.min(elapsedMs, totalMs);
+  const emitted = Math.min(n, Math.floor(elapsedMs / stepMs) + 1);
+  const pct = (emitted / n) * 100;
+
+  el(isAfter ? "m3After" : "m3Before").textContent = `${(clamped / 1000).toFixed(2)}s`;
+  el(isAfter ? "afterBar" : "beforeBar").style.width = `${pct.toFixed(1)}%`;
+  el(isAfter ? "afterTrackTxt" : "beforeTrackTxt").textContent = `${(clamped / 1000).toFixed(2)}s · ${emitted} / ${n} tok`;
+
+  const statusEl = el(isAfter ? "afterStatus" : "beforeStatus");
+  const textEl   = el(isAfter ? "afterText" : "beforeText");
+  const doneEl   = el(isAfter ? "afterDone" : "beforeDone");
+
+  const txt = chunks.slice(0, emitted).join("");
+  if (emitted < n) {
+    statusEl.innerHTML = `<span class="spinner ${isAfter ? "after" : ""}"></span> Decoding @ ${(1000 / stepMs).toFixed(1)} tok/s per user (B=${sc.batchSize})`;
+    textEl.textContent = txt;
+    const cur = document.createElement("span");
+    cur.className = "cursor";
+    textEl.appendChild(cur);
+    return false;
+  }
+  statusEl.innerHTML = `✓ Complete · ${n} tokens in ${(totalMs / 1000).toFixed(2)}s (${stepMs.toFixed(2)} ms/step)`;
+  textEl.textContent = txt;
+  if (isAfter) {
+    doneEl.textContent = `✓ FINISHED FIRST — ${(totalMs / 1000).toFixed(2)}s (${(otherTotal / totalMs).toFixed(2)}× faster, saved ${((otherTotal - totalMs) / 1000).toFixed(2)}s) · Exact Match`;
+    doneEl.classList.add("show");
+    el("afterOut").classList.add("done-after");
+  } else {
+    doneEl.textContent = `Finished in ${(totalMs / 1000).toFixed(2)}s · Output 100% identical`;
+    doneEl.classList.add("show");
+  }
+  return true;
+}
+
+function startRace() {
+  renderStatic();
+  const sc = currentScenario();
+  const chunks = sc.kind === "decode" ? chunkToTokens(sc.outputText, sc.tokenCount) : null;
+  const speed = parseFloat(el("speedSelect").value);
+
+  running = true;
+  el("runBtn").textContent = "■ Stop";
+  startTs = performance.now();
+
+  function frame(now) {
+    if (!running) return;
+    const elapsedMs = (now - startTs) * speed;
+    const doneB = sc.kind === "prefill" ? updatePrefill(false, sc, elapsedMs) : updateDecode(false, sc, chunks, elapsedMs);
+    const doneA = sc.kind === "prefill" ? updatePrefill(true,  sc, elapsedMs) : updateDecode(true,  sc, chunks, elapsedMs);
+    if (doneB && doneA) {
+      stopAnim();
+      el("runBtn").textContent = "▶ Replay Race";
+      return;
+    }
+    rafId = requestAnimationFrame(frame);
+  }
+  rafId = requestAnimationFrame(frame);
+}
+
+el("runBtn").addEventListener("click", () => { if (running) stopAnim(); else startRace(); });
+el("resetBtn").addEventListener("click", renderStatic);
+el("scenarioSelect").addEventListener("change", renderStatic);
+el("speedSelect").addEventListener("change", () => { if (running) startRace(); });
+
+renderStatic();
+setTimeout(startRace, 450);
+</script>
+</body>
+</html>
