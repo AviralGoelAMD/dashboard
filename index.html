@@ -347,7 +347,7 @@
       <option value="decode_sglang_8b">Decode-Only (B=192) · Llama-3.1-8B · SGLang (1.11× faster)</option>
     </select>
     <select id="speedSelect" title="Playback Speed">
-      <option value="1">1× Real Time</option>
+      <option value="1">1× Replay</option>
       <option value="0.5">0.5× Slow-Mo (for talks)</option>
       <option value="0.25">0.25× Ultra Slow-Mo</option>
     </select>
@@ -395,7 +395,7 @@
     <div class="metrics">
       <div class="metric"><div class="k" id="k1Before">Metric</div><div class="v before" id="m1Before">—</div></div>
       <div class="metric"><div class="k" id="k2Before">Throughput</div><div class="v before" id="m2Before">—</div></div>
-      <div class="metric"><div class="k">Elapsed</div><div class="v" id="m3Before">0.00s</div></div>
+      <div class="metric"><div class="k">Elapsed (× stock time)</div><div class="v" id="m3Before">0.00×</div></div>
     </div>
 
     <div class="chat-body">
@@ -545,123 +545,78 @@
 </footer>
 
 <script>
+// All timings are RELATIVE to stock AITER (= 1.00). Playback seconds below are arbitrary replay units.
+const BASE_PREFILL_S = 3.0;   // replay seconds for the stock TTFT bar to fill at 1x
+const BASE_DECODE_S  = 8.0;   // replay seconds for stock to emit every token at 1x
+
+const TXT_SKY_70B = "The sky appears blue because of a phenomenon called Rayleigh scattering, in which shorter wavelengths of light, such as blue and violet, are scattered more than longer wavelengths, like red and orange, by the tiny molecules of gases in the atmosphere. This scattering effect gives the sky its blue color, as the scattered blue light is distributed throughout the atmosphere, reaching our eyes from all directions. During the daytime, the sun's light is scattered by the atmosphere, resulting in the blue color we see when we look up at the sky, although the exact shade of blue can vary depending on atmospheric conditions and the time of day.";
+const TXT_SKY_8B = "The sky appears blue because of a phenomenon called Rayleigh scattering, where shorter wavelengths of light (such as blue and violet) are scattered more than longer wavelengths (such as red and orange) by the tiny molecules of gases in the atmosphere. This scattering effect is more pronounced when the sun is overhead, resulting in the blue color we see. The blue color is also influenced by the way our atmosphere scatters light, with the shorter wavelengths being scattered in all directions, making the sky appear blue to our eyes.";
+const TXT_SUM_70B = "Here is a three-sentence summary of the passage:\n\nThe novel continues with a conversation between Elizabeth and Charlotte about Jane's chances with Mr. Bingley, with Charlotte advising Jane to make the most of every opportunity to be with him. Meanwhile, Mr. Darcy is becoming increasingly interested in Elizabeth, despite his initial";
+const TXT_SUM_8B = "Here is a three-sentence summary of the passage:\n\nThe passage describes Elizabeth's conversation with her sister Charlotte about Jane's feelings for Mr. Bingley, and how Jane should make the most of every opportunity to spend time with him. Charlotte advises Jane to be aware of her own feelings and not to act by design";
+const PROMPT_SKY = "Explain in three sentences why the sky is blue.";
+const PROMPT_SUM = "Summarize the attached 4,096-token Pride & Prejudice passage in three sentences.";
+const BADGE_DECODE = "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)";
+const BADGE_PREFILL = "📄 Measured Workload: Single-Request Prefill / TTFT ONLY (M=4,096 tokens)";
+const NOTE_DECODE = "Decode-only relative timing at the measured B=192 step cadence; exemplar greedy reply evenly paced per token (192/192 batch outputs verified 100% identical).";
+const NOTE_PREFILL = "Measured single-request prefill/TTFT, relative to stock; verbatim recorded 64-token greedy summary shown upon first-token arrival (0.000 max Δlogprob).";
+
+// afterRel = after / before (stock = 1.00)
 const SCENARIOS = {
   decode_vllm_70b: {
-    kind: "decode",
+    kind: "decode", afterRel: 0.4595, tokenCount: 124, batchSize: 192,
     metaBefore: "Llama-3.3-70B · vLLM 0.29 (Triton 3.8) · origin/main · FP8 KV",
     metaAfter:  "Llama-3.3-70B · vLLM 0.29 (Triton 3.8) · Batch 2 JSONs · FP8 KV",
     spillsBefore: "86 VGPR spills (M_LEQ_256)",
-    docBadge: "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)",
-    promptText: "Explain in three sentences why the sky is blue.",
-    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, in which shorter wavelengths of light, such as blue and violet, are scattered more than longer wavelengths, like red and orange, by the tiny molecules of gases in the atmosphere. This scattering effect gives the sky its blue color, as the scattered blue light is distributed throughout the atmosphere, reaching our eyes from all directions. During the daytime, the sun's light is scattered by the atmosphere, resulting in the blue color we see when we look up at the sky, although the exact shade of blue can vary depending on atmospheric conditions and the time of day.",
-    tokenCount: 124,
-    batchSize: 192,
-    beforeMs: 50.90,
-    afterMs:  23.39,
-    subtitle: "Measured B=192 decode step latency on MI355X: 50.90 → 23.39 ms/step (2.18× faster). Exemplar greedy text from the same checkpoint's correctness suite, evenly paced per token.",
-    pacingNote: "Decode-only timing at measured B=192 step cadence; exemplar greedy reply evenly paced per token (192/192 batch outputs verified 100% identical)."
+    docBadge: BADGE_DECODE, promptText: PROMPT_SKY, outputText: TXT_SKY_70B, pacingNote: NOTE_DECODE
   },
   prefill_vllm_70b: {
-    kind: "prefill",
+    kind: "prefill", afterRel: 0.4234, promptTokens: 4096,
     metaBefore: "Llama-3.3-70B · vLLM 0.29 (Triton 3.8) · origin/main · FP8 KV",
     metaAfter:  "Llama-3.3-70B · vLLM 0.29 (Triton 3.8) · Batch 2 JSONs · FP8 KV",
     spillsBefore: "81–83 VGPR spills (any)",
-    docBadge: "📄 Measured Workload: Single-Request Prefill / TTFT ONLY (M=4,096 tokens)",
-    promptText: "Summarize the attached 4,096-token Pride & Prejudice passage in three sentences.",
-    outputText: "Here is a three-sentence summary of the passage:\n\nThe novel continues with a conversation between Elizabeth and Charlotte about Jane's chances with Mr. Bingley, with Charlotte advising Jane to make the most of every opportunity to be with him. Meanwhile, Mr. Darcy is becoming increasingly interested in Elizabeth, despite his initial",
-    promptTokens: 4096,
-    beforeMs: 683.7,
-    afterMs:  289.5,
-    subtitle: "Measured M=4,096 single-request prefill/TTFT on MI355X: 683.7 → 289.5 ms (2.36× faster, -57.7%).",
-    pacingNote: "Measured single-request prefill/TTFT timing only; verbatim recorded 64-token greedy summary shown upon first-token arrival (0.000 max Δlogprob)."
+    docBadge: BADGE_PREFILL, promptText: PROMPT_SUM, outputText: TXT_SUM_70B, pacingNote: NOTE_PREFILL
   },
   prefill_sglang_70b: {
-    kind: "prefill",
+    kind: "prefill", afterRel: 0.3601, promptTokens: 4096,
     metaBefore: "Llama-3.3-70B · SGLang 1.0 (Triton 3.9) · origin/main · FP8 KV",
     metaAfter:  "Llama-3.3-70B · SGLang 1.0 (Triton 3.9) · Batch 2 JSONs · FP8 KV",
     spillsBefore: "81–130 VGPR spills (any)",
-    docBadge: "📄 Measured Workload: Single-Request Prefill / TTFT ONLY (M=4,096 tokens)",
-    promptText: "Summarize the attached 4,096-token Pride & Prejudice passage in three sentences.",
-    outputText: "Here is a three-sentence summary of the passage:\n\nThe novel continues with a conversation between Elizabeth and Charlotte about Jane's chances with Mr. Bingley, with Charlotte advising Jane to make the most of every opportunity to be with him. Meanwhile, Mr. Darcy is becoming increasingly interested in Elizabeth, despite his initial",
-    promptTokens: 4096,
-    beforeMs: 619.8,
-    afterMs:  223.2,
-    subtitle: "Measured M=4,096 single-request prefill/TTFT on MI355X: 619.8 → 223.2 ms (2.78× faster, -64.0%).",
-    pacingNote: "Measured single-request prefill/TTFT timing only; verbatim recorded greedy summary shown upon first-token arrival (0.000 max Δlogprob)."
+    docBadge: BADGE_PREFILL, promptText: PROMPT_SUM, outputText: TXT_SUM_70B, pacingNote: NOTE_PREFILL
   },
   decode_sglang_70b: {
-    kind: "decode",
+    kind: "decode", afterRel: 0.8157, tokenCount: 124, batchSize: 192,
     metaBefore: "Llama-3.3-70B · SGLang 1.0 (Triton 3.9) · origin/main · FP8 KV",
     metaAfter:  "Llama-3.3-70B · SGLang 1.0 (Triton 3.9) · Batch 2 JSONs · FP8 KV",
     spillsBefore: "23 VGPR spills (M_LEQ_256)",
-    docBadge: "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)",
-    promptText: "Explain in three sentences why the sky is blue.",
-    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, in which shorter wavelengths of light, such as blue and violet, are scattered more than longer wavelengths, like red and orange, by the tiny molecules of gases in the atmosphere. This scattering effect gives the sky its blue color, as the scattered blue light is distributed throughout the atmosphere, reaching our eyes from all directions. During the daytime, the sun's light is scattered by the atmosphere, resulting in the blue color we see when we look up at the sky, although the exact shade of blue can vary depending on atmospheric conditions and the time of day.",
-    tokenCount: 124,
-    batchSize: 192,
-    beforeMs: 29.13,
-    afterMs:  23.76,
-    subtitle: "Measured B=192 decode step latency on MI355X: 29.13 → 23.76 ms/step (1.23× faster). Exemplar greedy text evenly paced per token.",
-    pacingNote: "Decode-only timing at measured B=192 step cadence; exemplar greedy reply evenly paced per token (192/192 batch outputs verified 100% identical)."
+    docBadge: BADGE_DECODE, promptText: PROMPT_SKY, outputText: TXT_SKY_70B, pacingNote: NOTE_DECODE
   },
   decode_vllm_8b: {
-    kind: "decode",
+    kind: "decode", afterRel: 0.6515, tokenCount: 103, batchSize: 192,
     metaBefore: "Llama-3.1-8B · vLLM 0.29 (Triton 3.8) · origin/main · FP8 KV",
     metaAfter:  "Llama-3.1-8B · vLLM 0.29 (Triton 3.8) · Batch 2 JSONs · FP8 KV",
     spillsBefore: "86 VGPR spills (M_LEQ_256)",
-    docBadge: "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)",
-    promptText: "Explain in three sentences why the sky is blue.",
-    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, where shorter wavelengths of light (such as blue and violet) are scattered more than longer wavelengths (such as red and orange) by the tiny molecules of gases in the atmosphere. This scattering effect is more pronounced when the sun is overhead, resulting in the blue color we see. The blue color is also influenced by the way our atmosphere scatters light, with the shorter wavelengths being scattered in all directions, making the sky appear blue to our eyes.",
-    tokenCount: 103,
-    batchSize: 192,
-    beforeMs: 8.15,
-    afterMs:  5.31,
-    subtitle: "Measured B=192 decode step latency on MI355X: 8.15 → 5.31 ms/step (1.53× faster). Exemplar text evenly paced per token.",
-    pacingNote: "Decode-only timing at measured B=192 step cadence; exemplar text evenly paced per token (192/192 batch outputs verified 100% identical)."
+    docBadge: BADGE_DECODE, promptText: PROMPT_SKY, outputText: TXT_SKY_8B, pacingNote: NOTE_DECODE
   },
   prefill_vllm_8b: {
-    kind: "prefill",
+    kind: "prefill", afterRel: 0.5553, promptTokens: 4096,
     metaBefore: "Llama-3.1-8B · vLLM 0.29 (Triton 3.8) · origin/main · FP8 KV",
     metaAfter:  "Llama-3.1-8B · vLLM 0.29 (Triton 3.8) · Batch 2 JSONs · FP8 KV",
     spillsBefore: "81–83 VGPR spills (any)",
-    docBadge: "📄 Measured Workload: Single-Request Prefill / TTFT ONLY (M=4,096 tokens)",
-    promptText: "Summarize the attached 4,096-token Pride & Prejudice passage in three sentences.",
-    outputText: "Here is a three-sentence summary of the passage:\n\nThe passage describes Elizabeth's conversation with her sister Charlotte about Jane's feelings for Mr. Bingley, and how Jane should make the most of every opportunity to spend time with him. Charlotte advises Jane to be aware of her own feelings and not to act by design",
-    promptTokens: 4096,
-    beforeMs: 83.2,
-    afterMs:  46.2,
-    subtitle: "Measured M=4,096 single-request prefill/TTFT on MI355X: 83.2 → 46.2 ms (1.80× faster, -44.5%).",
-    pacingNote: "Measured single-request prefill/TTFT timing only; verbatim recorded 64-token greedy summary shown upon first-token arrival (0.000 max Δlogprob)."
-  }
-  ,
+    docBadge: BADGE_PREFILL, promptText: PROMPT_SUM, outputText: TXT_SUM_8B, pacingNote: NOTE_PREFILL
+  },
   prefill_sglang_8b: {
-    kind: "prefill",
+    kind: "prefill", afterRel: 0.4853, promptTokens: 4096,
     metaBefore: "Llama-3.1-8B · SGLang 1.0 (Triton 3.9) · origin/main · FP8 KV",
     metaAfter:  "Llama-3.1-8B · SGLang 1.0 (Triton 3.9) · Batch 2 JSONs · FP8 KV",
     spillsBefore: "81–130 VGPR spills (any)",
-    docBadge: "📄 Measured Workload: Single-Request Prefill / TTFT ONLY (M=4,096 tokens)",
-    promptText: "Summarize the attached 4,096-token Pride & Prejudice passage in three sentences.",
-    outputText: "Here is a three-sentence summary of the passage:\n\nThe passage describes Elizabeth's conversation with her sister Charlotte about Jane's feelings for Mr. Bingley, and how Jane should make the most of every opportunity to spend time with him. Charlotte advises Jane to be aware of her own feelings and not to act by design",
-    promptTokens: 4096,
-    beforeMs: 67.8,
-    afterMs:  32.9,
-    subtitle: "Measured M=4,096 single-request prefill/TTFT on MI355X: 67.8 → 32.9 ms (2.06× faster, -51.5%).",
-    pacingNote: "Measured single-request prefill/TTFT timing only; verbatim recorded 64-token greedy summary shown upon first-token arrival (0.000 max Δlogprob)."
+    docBadge: BADGE_PREFILL, promptText: PROMPT_SUM, outputText: TXT_SUM_8B, pacingNote: NOTE_PREFILL
   },
   decode_sglang_8b: {
-    kind: "decode",
+    kind: "decode", afterRel: 0.9019, tokenCount: 103, batchSize: 192,
     metaBefore: "Llama-3.1-8B · SGLang 1.0 (Triton 3.9) · origin/main · FP8 KV",
     metaAfter:  "Llama-3.1-8B · SGLang 1.0 (Triton 3.9) · Batch 2 JSONs · FP8 KV",
     spillsBefore: "23 VGPR spills (M_LEQ_256)",
-    docBadge: "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)",
-    promptText: "Explain in three sentences why the sky is blue.",
-    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, where shorter wavelengths of light (such as blue and violet) are scattered more than longer wavelengths (such as red and orange) by the tiny molecules of gases in the atmosphere. This scattering effect is more pronounced when the sun is overhead, resulting in the blue color we see. The blue color is also influenced by the way our atmosphere scatters light, with the shorter wavelengths being scattered in all directions, making the sky appear blue to our eyes.",
-    tokenCount: 103,
-    batchSize: 192,
-    beforeMs: 5.71,
-    afterMs:  5.15,
-    subtitle: "Measured B=192 decode step latency on MI355X: 5.71 → 5.15 ms/step (1.11× faster). Exemplar greedy text evenly paced per token.",
-    pacingNote: "Decode-only timing at measured B=192 step cadence; exemplar greedy reply evenly paced per token (192/192 batch outputs verified 100% identical)."
+    docBadge: BADGE_DECODE, promptText: PROMPT_SKY, outputText: TXT_SKY_8B, pacingNote: NOTE_DECODE
   }
 };
 
@@ -675,6 +630,7 @@ function chunkToTokens(text, count) {
 }
 
 const el = id => document.getElementById(id);
+const relX = v => `${v.toFixed(2)}×`;
 let rafId = null;
 let startTs = null;
 let running = false;
@@ -684,10 +640,12 @@ function currentScenario() { return SCENARIOS[el("scenarioSelect").value]; }
 function renderStatic() {
   stopAnim();
   const sc = currentScenario();
-  const ratio = sc.beforeMs / sc.afterMs;
-  const drop = (1 - sc.afterMs / sc.beforeMs) * 100;
+  const rel = sc.afterRel;
+  const ratio = 1 / rel;
+  const drop = (1 - rel) * 100;
+  const what = sc.kind === "prefill" ? "M=4,096 single-request prefill/TTFT" : "B=192 batched decode step latency";
 
-  el("subtitle").textContent = sc.subtitle;
+  el("subtitle").textContent = `Measured on MI355X, relative to stock AITER (1.00×): ${what} is ${relX(rel)} of stock (${ratio.toFixed(2)}× faster, -${drop.toFixed(1)}%). Playback is a slowed replay.`;
   el("beforeMeta").textContent = sc.metaBefore;
   el("afterMeta").textContent = sc.metaAfter;
   el("beforeSpills").textContent = sc.spillsBefore;
@@ -697,28 +655,24 @@ function renderStatic() {
   el("afterPrompt").innerHTML = promptHtml;
 
   if (sc.kind === "prefill") {
-    el("k1Before").textContent = el("k1After").textContent = "Measured TTFT";
-    el("k2Before").textContent = el("k2After").textContent = "Prefill Tok/s";
-    el("m1Before").textContent = `${sc.beforeMs.toFixed(1)} ms`;
-    el("m1After").textContent  = `${sc.afterMs.toFixed(1)} ms`;
-    el("m2Before").textContent = `${Math.round(sc.promptTokens / (sc.beforeMs / 1000)).toLocaleString()}/s`;
-    el("m2After").textContent  = `${Math.round(sc.promptTokens / (sc.afterMs / 1000)).toLocaleString()}/s`;
+    el("k1Before").textContent = el("k1After").textContent = "Relative TTFT";
+    el("k2Before").textContent = el("k2After").textContent = "Relative Prefill Speed";
     el("headlineSub").textContent = `Prefill -${drop.toFixed(1)}% · Exact Match`;
-    el("beforeTrackTxt").textContent = `0 ms / ${sc.beforeMs.toFixed(0)} ms`;
-    el("afterTrackTxt").textContent  = `0 ms / ${sc.afterMs.toFixed(0)} ms`;
+    el("beforeTrackTxt").textContent = `0.00× / ${relX(1)}`;
+    el("afterTrackTxt").textContent  = `0.00× / ${relX(rel)}`;
   } else {
-    el("k1Before").textContent = el("k1After").textContent = "Measured Step";
-    el("k2Before").textContent = el("k2After").textContent = `B=${sc.batchSize} Tok/s`;
-    el("m1Before").textContent = `${sc.beforeMs.toFixed(2)} ms`;
-    el("m1After").textContent  = `${sc.afterMs.toFixed(2)} ms`;
-    el("m2Before").textContent = `${Math.round(sc.batchSize / (sc.beforeMs / 1000)).toLocaleString()}/s`;
-    el("m2After").textContent  = `${Math.round(sc.batchSize / (sc.afterMs / 1000)).toLocaleString()}/s`;
+    el("k1Before").textContent = el("k1After").textContent = "Relative Step Time";
+    el("k2Before").textContent = el("k2After").textContent = `Relative Throughput (B=${sc.batchSize})`;
     el("headlineSub").textContent = `Decode -${drop.toFixed(1)}% · Exact Match`;
-    el("beforeTrackTxt").textContent = `0.00s · 0 / ${sc.tokenCount} tok`;
-    el("afterTrackTxt").textContent  = `0.00s · 0 / ${sc.tokenCount} tok`;
+    el("beforeTrackTxt").textContent = `0.00× · 0 / ${sc.tokenCount} tok`;
+    el("afterTrackTxt").textContent  = `0.00× · 0 / ${sc.tokenCount} tok`;
   }
-  el("m3Before").textContent = "0.00s";
-  el("m3After").textContent  = "0.00s";
+  el("m1Before").textContent = relX(1);
+  el("m1After").textContent  = relX(rel);
+  el("m2Before").textContent = relX(1);
+  el("m2After").textContent  = relX(ratio);
+  el("m3Before").textContent = "0.00×";
+  el("m3After").textContent  = "0.00×";
   el("headlineSpeedup").textContent = `${ratio.toFixed(2)}× faster`;
 
   el("beforeBar").style.width = "0%";
@@ -741,50 +695,52 @@ function stopAnim() {
   el("runBtn").textContent = "▶ Run Race";
 }
 
-function updatePrefill(isAfter, sc, elapsedMs) {
-  const target = isAfter ? sc.afterMs : sc.beforeMs;
-  const other  = isAfter ? sc.beforeMs : sc.afterMs;
-  const clamped = Math.min(elapsedMs, target);
-  const pct = Math.min(100, (clamped / target) * 100);
-  el(isAfter ? "m3After" : "m3Before").textContent = `${(clamped / 1000).toFixed(2)}s`;
+// elapsedS = replay seconds since start (already multiplied by the speed selector)
+function updatePrefill(isAfter, sc, elapsedS) {
+  const rel = isAfter ? sc.afterRel : 1;
+  const targetS = rel * BASE_PREFILL_S;
+  const clamped = Math.min(elapsedS, targetS);
+  const shownRel = clamped / BASE_PREFILL_S;
+  const pct = Math.min(100, (clamped / targetS) * 100);
+  el(isAfter ? "m3After" : "m3Before").textContent = relX(shownRel);
   el(isAfter ? "afterBar" : "beforeBar").style.width = `${pct.toFixed(1)}%`;
-  el(isAfter ? "afterTrackTxt" : "beforeTrackTxt").textContent = `${clamped.toFixed(0)} ms / ${target.toFixed(0)} ms`;
+  el(isAfter ? "afterTrackTxt" : "beforeTrackTxt").textContent = `${relX(shownRel)} / ${relX(rel)}`;
 
   const statusEl = el(isAfter ? "afterStatus" : "beforeStatus");
   const textEl   = el(isAfter ? "afterText" : "beforeText");
   const doneEl   = el(isAfter ? "afterDone" : "beforeDone");
 
-  if (elapsedMs < target) {
-    statusEl.innerHTML = `<span class="spinner ${isAfter ? "after" : ""}"></span> Prefilling ${sc.promptTokens.toLocaleString()} tokens… (${clamped.toFixed(0)} ms)`;
+  if (elapsedS < targetS) {
+    statusEl.innerHTML = `<span class="spinner ${isAfter ? "after" : ""}"></span> Prefilling ${sc.promptTokens.toLocaleString()} tokens… (${relX(shownRel)} of stock time)`;
     textEl.textContent = "";
     return false;
   }
-  statusEl.innerHTML = `✓ First token arrived at ${target.toFixed(1)} ms`;
+  statusEl.innerHTML = `✓ First token arrived at ${relX(rel)} of stock time`;
   textEl.textContent = sc.outputText;
   if (isAfter) {
-    doneEl.textContent = `✓ FIRST TOKEN ${(other / target).toFixed(2)}× SOONER — ${target.toFixed(1)} ms vs ${other.toFixed(1)} ms (saved ${(other - target).toFixed(1)} ms)`;
+    doneEl.textContent = `✓ FIRST TOKEN ${(1 / rel).toFixed(2)}× SOONER — ${relX(rel)} vs ${relX(1)} (stock)`;
     doneEl.classList.add("show");
     el("afterOut").classList.add("done-after");
   } else {
-    doneEl.textContent = `First token arrived at ${target.toFixed(1)} ms · Output 100% identical`;
+    doneEl.textContent = `First token arrived at ${relX(1)} (stock) · Output 100% identical`;
     doneEl.classList.add("show");
   }
   return true;
 }
 
-function updateDecode(isAfter, sc, chunks, elapsedMs) {
-  const stepMs = isAfter ? sc.afterMs : sc.beforeMs;
-  const otherStep = isAfter ? sc.beforeMs : sc.afterMs;
+function updateDecode(isAfter, sc, chunks, elapsedS) {
+  const rel = isAfter ? sc.afterRel : 1;
   const n = chunks.length;
-  const totalMs = n * stepMs;
-  const otherTotal = n * otherStep;
-  const clamped = Math.min(elapsedMs, totalMs);
-  const emitted = Math.min(n, Math.floor(elapsedMs / stepMs) + 1);
+  const totalS = rel * BASE_DECODE_S;
+  const stepS = totalS / n;
+  const clamped = Math.min(elapsedS, totalS);
+  const shownRel = clamped / BASE_DECODE_S;
+  const emitted = Math.min(n, Math.floor(elapsedS / stepS) + 1);
   const pct = (emitted / n) * 100;
 
-  el(isAfter ? "m3After" : "m3Before").textContent = `${(clamped / 1000).toFixed(2)}s`;
+  el(isAfter ? "m3After" : "m3Before").textContent = relX(shownRel);
   el(isAfter ? "afterBar" : "beforeBar").style.width = `${pct.toFixed(1)}%`;
-  el(isAfter ? "afterTrackTxt" : "beforeTrackTxt").textContent = `${(clamped / 1000).toFixed(2)}s · ${emitted} / ${n} tok`;
+  el(isAfter ? "afterTrackTxt" : "beforeTrackTxt").textContent = `${relX(shownRel)} · ${emitted} / ${n} tok`;
 
   const statusEl = el(isAfter ? "afterStatus" : "beforeStatus");
   const textEl   = el(isAfter ? "afterText" : "beforeText");
@@ -792,21 +748,21 @@ function updateDecode(isAfter, sc, chunks, elapsedMs) {
 
   const txt = chunks.slice(0, emitted).join("");
   if (emitted < n) {
-    statusEl.innerHTML = `<span class="spinner ${isAfter ? "after" : ""}"></span> Decoding @ ${(1000 / stepMs).toFixed(1)} tok/s per user (B=${sc.batchSize})`;
+    statusEl.innerHTML = `<span class="spinner ${isAfter ? "after" : ""}"></span> Decoding (B=${sc.batchSize} simultaneous users)`;
     textEl.textContent = txt;
     const cur = document.createElement("span");
     cur.className = "cursor";
     textEl.appendChild(cur);
     return false;
   }
-  statusEl.innerHTML = `✓ Complete · ${n} tokens in ${(totalMs / 1000).toFixed(2)}s (${stepMs.toFixed(2)} ms/step)`;
+  statusEl.innerHTML = `✓ Complete · ${n} tokens at ${relX(rel)} of stock step time`;
   textEl.textContent = txt;
   if (isAfter) {
-    doneEl.textContent = `✓ FINISHED FIRST — ${(totalMs / 1000).toFixed(2)}s (${(otherTotal / totalMs).toFixed(2)}× faster, saved ${((otherTotal - totalMs) / 1000).toFixed(2)}s) · Exact Match`;
+    doneEl.textContent = `✓ FINISHED FIRST — ${(1 / rel).toFixed(2)}× faster than stock · Exact Match`;
     doneEl.classList.add("show");
     el("afterOut").classList.add("done-after");
   } else {
-    doneEl.textContent = `Finished in ${(totalMs / 1000).toFixed(2)}s · Output 100% identical`;
+    doneEl.textContent = `Finished at ${relX(1)} (stock) · Output 100% identical`;
     doneEl.classList.add("show");
   }
   return true;
@@ -824,9 +780,9 @@ function startRace() {
 
   function frame(now) {
     if (!running) return;
-    const elapsedMs = (now - startTs) * speed;
-    const doneB = sc.kind === "prefill" ? updatePrefill(false, sc, elapsedMs) : updateDecode(false, sc, chunks, elapsedMs);
-    const doneA = sc.kind === "prefill" ? updatePrefill(true,  sc, elapsedMs) : updateDecode(true,  sc, chunks, elapsedMs);
+    const elapsedS = Math.max(0, ((now - startTs) / 1000) * speed);
+    const doneB = sc.kind === "prefill" ? updatePrefill(false, sc, elapsedS) : updateDecode(false, sc, chunks, elapsedS);
+    const doneA = sc.kind === "prefill" ? updatePrefill(true,  sc, elapsedS) : updateDecode(true,  sc, chunks, elapsedS);
     if (doneB && doneA) {
       stopAnim();
       el("runBtn").textContent = "▶ Replay Race";
