@@ -496,10 +496,10 @@
         <h4>DeepSeek-V3 / R1 MXFP4</h4>
         <span class="scope-pill slice">4L Slice + Kernel</span>
       </div>
-      <div class="big-gain">1.3–11.1× GEMM · up to 14% slice</div>
+      <div class="big-gain">1.3–11.1× GEMM · 4–5.6% slice</div>
       <div class="detail">
         <strong>Layers:</strong> q_b, o_proj, dense gate_up &amp; down (TP8 + TP1 gate_up; 5 files).<br/>
-        <strong>4-layer engine slice:</strong> 4–7% prefill (up to 14% TP8 MLP), 1.8–2% decode.<br/>
+        <strong>4-layer stock TP1 slice (SGLang):</strong> 3.9–5.6% faster prefill, 1.8% faster decode (q_b only, unaffected by #9623 any-bucket revert).<br/>
         <strong>Spills:</strong> 38–169 → 0 across all edited buckets.
       </div>
       <div class="pr-row"><span>Bit-identical GEMM</span><span><a href="https://github.com/ROCm/aiter/pull/9623" target="_blank" rel="noopener">#9623</a> · <a href="https://github.com/ROCm/aiter/pull/9635" target="_blank" rel="noopener">#9635</a></span></div>
