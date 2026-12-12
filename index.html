@@ -245,6 +245,72 @@
   .finish-banner.after { background: var(--green-dim); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.35); }
   .finish-banner.before { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.35); }
 
+  /* Multi-Model Impact Panel */
+  .models-section {
+    padding: 22px 24px 26px;
+    border-top: 1px solid var(--border);
+    background: #10151c;
+  }
+  .models-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .models-head h3 { font-size: 15.5px; font-weight: 700; }
+  .models-head p { font-size: 12.5px; color: var(--muted); }
+  .models-head a { color: #60a5fa; text-decoration: none; }
+  .models-head a:hover { text-decoration: underline; }
+  .model-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+    gap: 12px;
+  }
+  .model-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .model-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .model-card h4 { font-size: 14px; font-weight: 700; }
+  .scope-pill {
+    font-size: 10px;
+    font-family: var(--mono);
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .scope-pill.real { background: var(--green-dim); color: var(--green); border: 1px solid rgba(16,185,129,0.35); }
+  .scope-pill.slice { background: rgba(59,130,246,0.16); color: #93c5fd; border: 1px solid rgba(59,130,246,0.35); }
+  .scope-pill.kernel { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); }
+  .model-card .big-gain { font-size: 20px; font-weight: 800; font-family: var(--mono); color: var(--green); }
+  .model-card .detail { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .model-card .detail strong { color: var(--fg); }
+  .model-card .pr-row {
+    margin-top: auto;
+    padding-top: 6px;
+    border-top: 1px solid #232b36;
+    font-size: 11.5px;
+    font-family: var(--mono);
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .model-card .pr-row a { color: #60a5fa; text-decoration: none; }
+
   footer {
     padding: 12px 24px;
     border-top: 1px solid var(--border);
@@ -277,6 +343,8 @@
       <option value="decode_sglang_70b">Decode-Only (B=192) · Llama-3.3-70B · SGLang (1.23× faster)</option>
       <option value="decode_vllm_8b">Decode-Only (B=192) · Llama-3.1-8B · vLLM (1.53× faster)</option>
       <option value="prefill_vllm_8b">Prefill / TTFT-Only (M=4096) · Llama-3.1-8B · vLLM (1.80× faster)</option>
+      <option value="prefill_sglang_8b">Prefill / TTFT-Only (M=4096) · Llama-3.1-8B · SGLang (2.06× faster)</option>
+      <option value="decode_sglang_8b">Decode-Only (B=192) · Llama-3.1-8B · SGLang (1.11× faster)</option>
     </select>
     <select id="speedSelect" title="Playback Speed">
       <option value="1">1× Real Time</option>
@@ -383,6 +451,90 @@
   </section>
 </main>
 
+<section class="models-section">
+  <div class="models-head">
+    <h3>All Accelerated Models on MI355X (14 Config Files · 0 Kernel Code Changes)</h3>
+    <p>
+      Upstream AITER PRs:
+      <a href="https://github.com/ROCm/aiter/pull/9623" target="_blank" rel="noopener">ROCm/aiter#9623</a> (Batch 1) ·
+      <a href="https://github.com/ROCm/aiter/pull/9635" target="_blank" rel="noopener">ROCm/aiter#9635</a> (Batch 2)
+    </p>
+  </div>
+  <div class="model-grid">
+    <div class="model-card">
+      <div class="model-card-top">
+        <h4>Llama-3.3-70B MXFP4 (TP1)</h4>
+        <span class="scope-pill real">Real Checkpoint</span>
+      </div>
+      <div class="big-gain">2.4–2.8× prefill · 1.2–2.2× decode</div>
+      <div class="detail">
+        <strong>Layers:</strong> gate_up, down, o_proj (3 files).<br/>
+        <strong>vLLM:</strong> 2.36–2.49× prefill, 2.10–2.18× decode.<br/>
+        <strong>SGLang:</strong> 2.69–2.78× prefill, 1.21–1.23× decode.<br/>
+        <strong>Kernel GEMM:</strong> 1.1×–12.5× (spills 38–169 → 0).
+      </div>
+      <div class="pr-row"><span>100% exact greedy match</span><a href="https://github.com/ROCm/aiter/pull/9635" target="_blank" rel="noopener">PR #9635</a></div>
+    </div>
+
+    <div class="model-card">
+      <div class="model-card-top">
+        <h4>Llama-3.1-8B MXFP4 (TP1)</h4>
+        <span class="scope-pill real">Real Checkpoint</span>
+      </div>
+      <div class="big-gain">1.8–2.1× prefill · 1.1–1.5× decode</div>
+      <div class="detail">
+        <strong>Layers:</strong> gate_up, down (2 files).<br/>
+        <strong>vLLM:</strong> 1.80–2.02× prefill, 1.50–1.53× decode.<br/>
+        <strong>SGLang:</strong> 1.85–2.06× prefill, 1.10–1.11× decode.<br/>
+        <strong>Kernel GEMM:</strong> 1.5×–14.3× (spills 38–169 → 0).
+      </div>
+      <div class="pr-row"><span>100% exact greedy match</span><a href="https://github.com/ROCm/aiter/pull/9635" target="_blank" rel="noopener">PR #9635</a></div>
+    </div>
+
+    <div class="model-card">
+      <div class="model-card-top">
+        <h4>DeepSeek-V3 / R1 MXFP4</h4>
+        <span class="scope-pill slice">4L Slice + Kernel</span>
+      </div>
+      <div class="big-gain">1.3–11.1× GEMM · up to 14% slice</div>
+      <div class="detail">
+        <strong>Layers:</strong> q_b, o_proj, dense gate_up &amp; down (TP8 + TP1 gate_up; 5 files).<br/>
+        <strong>4-layer engine slice:</strong> 4–7% prefill (up to 14% TP8 MLP), 1.8–2% decode.<br/>
+        <strong>Spills:</strong> 38–169 → 0 across all edited buckets.
+      </div>
+      <div class="pr-row"><span>Bit-identical GEMM</span><span><a href="https://github.com/ROCm/aiter/pull/9623" target="_blank" rel="noopener">#9623</a> · <a href="https://github.com/ROCm/aiter/pull/9635" target="_blank" rel="noopener">#9635</a></span></div>
+    </div>
+
+    <div class="model-card">
+      <div class="model-card-top">
+        <h4>Kimi-K2 MXFP4</h4>
+        <span class="scope-pill kernel">Kernel / bench_models</span>
+      </div>
+      <div class="big-gain">1.4–11.1× GEMM</div>
+      <div class="detail">
+        <strong>Layers:</strong> dense gate_up (TP1 &amp; TP8) and dense down (TP8; 3 shared files).<br/>
+        <strong>bench_models.py:</strong> 14/14 changed rows faster (geomean 2.1×) in #9623; up to 11.1× on TP1 gate_up in #9635.<br/>
+        <strong>Spills:</strong> 38–169 → 0.
+      </div>
+      <div class="pr-row"><span>Not yet run in full engine</span><span><a href="https://github.com/ROCm/aiter/pull/9623" target="_blank" rel="noopener">#9623</a> · <a href="https://github.com/ROCm/aiter/pull/9635" target="_blank" rel="noopener">#9635</a></span></div>
+    </div>
+
+    <div class="model-card">
+      <div class="model-card-top">
+        <h4>Llama-3.1-405B MXFP4 (TP8)</h4>
+        <span class="scope-pill kernel">Kernel / bench_models</span>
+      </div>
+      <div class="big-gain">1.1–5.3× GEMM</div>
+      <div class="detail">
+        <strong>Layers:</strong> qkv, o_proj, gate_up, down (all 4 main projections; 4 files).<br/>
+        <strong>Triton 3.8 / 3.9:</strong> every changed bucket faster across M=129..8192.<br/>
+        <strong>Spills:</strong> 1–59 → 0.
+      </div>
+      <div class="pr-row"><span>Not yet run in 8-GPU engine</span><a href="https://github.com/ROCm/aiter/pull/9635" target="_blank" rel="noopener">PR #9635</a></div>
+    </div>
+  </div>
+</section>
+
 <footer>
   <div>
     <strong>Hardware:</strong> 1× AMD Instinct MI355X (gfx950, 256 CUs) · <strong>Checkpoints:</strong> unmodified AMD Quark MXFP4 Hugging Face snapshots (FP8 KV cache).
@@ -459,8 +611,8 @@ const SCENARIOS = {
     spillsBefore: "86 VGPR spills (M_LEQ_256)",
     docBadge: "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)",
     promptText: "Explain in three sentences why the sky is blue.",
-    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, in which shorter wavelengths of light, such as blue and violet, are scattered more than longer wavelengths, like red and orange, by the tiny molecules of gases in the atmosphere. This scattering effect gives the sky its blue color, as the scattered blue light is distributed throughout the atmosphere, reaching our eyes from all directions. During the daytime, the sun's light is scattered by the atmosphere, resulting in the blue color we see when we look up at the sky, although the exact shade of blue can vary depending on atmospheric conditions and the time of day.",
-    tokenCount: 124,
+    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, where shorter wavelengths of light (such as blue and violet) are scattered more than longer wavelengths (such as red and orange) by the tiny molecules of gases in the atmosphere. This scattering effect is more pronounced when the sun is overhead, resulting in the blue color we see. The blue color is also influenced by the way our atmosphere scatters light, with the shorter wavelengths being scattered in all directions, making the sky appear blue to our eyes.",
+    tokenCount: 103,
     batchSize: 192,
     beforeMs: 8.15,
     afterMs:  5.31,
@@ -480,6 +632,36 @@ const SCENARIOS = {
     afterMs:  46.2,
     subtitle: "Measured M=4,096 single-request prefill/TTFT on MI355X: 83.2 → 46.2 ms (1.80× faster, -44.5%).",
     pacingNote: "Measured single-request prefill/TTFT timing only; verbatim recorded 64-token greedy summary shown upon first-token arrival (0.000 max Δlogprob)."
+  }
+  ,
+  prefill_sglang_8b: {
+    kind: "prefill",
+    metaBefore: "Llama-3.1-8B · SGLang 1.0 (Triton 3.9) · origin/main · FP8 KV",
+    metaAfter:  "Llama-3.1-8B · SGLang 1.0 (Triton 3.9) · Batch 2 JSONs · FP8 KV",
+    spillsBefore: "81–130 VGPR spills (any)",
+    docBadge: "📄 Measured Workload: Single-Request Prefill / TTFT ONLY (M=4,096 tokens)",
+    promptText: "Summarize the attached 4,096-token Pride & Prejudice passage in three sentences.",
+    outputText: "Here is a three-sentence summary of the passage:\n\nThe passage describes Elizabeth's conversation with her sister Charlotte about Jane's feelings for Mr. Bingley, and how Jane should make the most of every opportunity to spend time with him. Charlotte advises Jane to be aware of her own feelings and not to act by design",
+    promptTokens: 4096,
+    beforeMs: 67.8,
+    afterMs:  32.9,
+    subtitle: "Measured M=4,096 single-request prefill/TTFT on MI355X: 67.8 → 32.9 ms (2.06× faster, -51.5%).",
+    pacingNote: "Measured single-request prefill/TTFT timing only; verbatim recorded 64-token greedy summary shown upon first-token arrival (0.000 max Δlogprob)."
+  },
+  decode_sglang_8b: {
+    kind: "decode",
+    metaBefore: "Llama-3.1-8B · SGLang 1.0 (Triton 3.9) · origin/main · FP8 KV",
+    metaAfter:  "Llama-3.1-8B · SGLang 1.0 (Triton 3.9) · Batch 2 JSONs · FP8 KV",
+    spillsBefore: "23 VGPR spills (M_LEQ_256)",
+    docBadge: "⚡ Measured Workload: Batched Decode ONLY (B=192 simultaneous users)",
+    promptText: "Explain in three sentences why the sky is blue.",
+    outputText: "The sky appears blue because of a phenomenon called Rayleigh scattering, where shorter wavelengths of light (such as blue and violet) are scattered more than longer wavelengths (such as red and orange) by the tiny molecules of gases in the atmosphere. This scattering effect is more pronounced when the sun is overhead, resulting in the blue color we see. The blue color is also influenced by the way our atmosphere scatters light, with the shorter wavelengths being scattered in all directions, making the sky appear blue to our eyes.",
+    tokenCount: 103,
+    batchSize: 192,
+    beforeMs: 5.71,
+    afterMs:  5.15,
+    subtitle: "Measured B=192 decode step latency on MI355X: 5.71 → 5.15 ms/step (1.11× faster). Exemplar greedy text evenly paced per token.",
+    pacingNote: "Decode-only timing at measured B=192 step cadence; exemplar greedy reply evenly paced per token (192/192 batch outputs verified 100% identical)."
   }
 };
 
